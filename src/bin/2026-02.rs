@@ -1,7 +1,4 @@
-use std::{
-    fs::File,
-    io::{BufReader, Read},
-};
+use adventofcode_rust::utils;
 
 const YEAR: &str = "2026";
 const DAY: &str = "02";
@@ -54,17 +51,28 @@ impl WaypointTracker {
             self.move_to(&waypoint);
         }
     }
+
+    pub fn follow_longest(&mut self, path: &str) {
+        let f = |a| match a {
+            'r' => 6,
+            'o' => 1,
+            'y' => 2,
+            'g' => 3,
+            'b' => 4,
+            'v' => 5,
+            _ => panic!("Invalid color"),
+        };
+
+        let mut chars: Vec<_> = path.chars().into_iter().collect();
+        chars.sort_by(|a, b| f(*a).cmp(&f(*b)));
+        chars.reverse();
+        let sorted_path = chars.into_iter().collect::<String>();
+        self.follow(&sorted_path);
+    }
 }
 
 fn parse_data(filename: String) -> Result<String, std::io::Error> {
-    let file = File::open(filename)?;
-    let mut reader = BufReader::new(file);
-    let mut data = "".to_string();
-    let _ = reader.read_to_string(&mut data);
-    data = data.replace(['\n', '\r'], "");
-
-    dbg!(&data);
-    Ok(data)
+    utils::file::read_to_string(filename)
 }
 
 fn day01(data: &String) -> u32 {
@@ -74,7 +82,9 @@ fn day01(data: &String) -> u32 {
 }
 
 fn day02(data: &String) -> u32 {
-    0
+    let mut tracker = WaypointTracker::new("roygbv".chars().collect());
+    tracker.follow_longest(data);
+    tracker.position
 }
 
 #[cfg(test)]
@@ -98,8 +108,16 @@ mod tests {
 
     #[test]
     fn part2() {
-        // let filename = format!("data/{YEAR}-{DAY}-example.txt");
-        // let data = parse_data(filename).unwrap();
-        // assert_eq!(day02(&data), 193050);
+        for (path, expected) in vec![
+            ("rybryb", 32),
+            ("vrvbvg", 33),
+            ("groovyyoyo", 55),
+            ("roygbvroygbvroygbv", 103),
+        ] {
+            let mut tracker = WaypointTracker::new("roygbv".chars().collect());
+
+            tracker.follow_longest(path);
+            assert_eq!(tracker.position, expected, "Path: {path}");
+        }
     }
 }

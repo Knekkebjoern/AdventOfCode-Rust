@@ -1,8 +1,6 @@
-use std::{
-    collections::HashMap,
-    fs::File,
-    io::{BufRead, BufReader},
-};
+use std::collections::HashMap;
+
+use adventofcode_rust::utils::file::read_parse;
 
 const YEAR: &str = "2026";
 const DAY: &str = "01";
@@ -14,16 +12,7 @@ fn main() {
 }
 
 fn parse_data(filename: String) -> Result<Vec<u32>, std::io::Error> {
-    let file = File::open(filename)?;
-    let reader = BufReader::new(file);
-
-    let mut data = vec![];
-    for line in reader.lines() {
-        let line = line?;
-        data.push(line.parse::<u32>().unwrap());
-    }
-
-    Ok(data)
+    read_parse::<u32>(filename)
 }
 
 fn day01(data: &Vec<u32>) -> u32 {
