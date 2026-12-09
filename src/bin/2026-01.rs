@@ -4,8 +4,11 @@ use std::{
     io::{BufRead, BufReader},
 };
 
+const YEAR: &str = "2026";
+const DAY: &str = "01";
+
 fn main() {
-    let data = parse_data("data/2026-01.txt".to_string()).expect("Invalid input data");
+    let data = parse_data(format!("data/{YEAR}-{DAY}.txt")).expect("Invalid input data");
     println!("Day 1: {:?}", day01(&data));
     println!("Day 2: {:?}", day02(&data));
 }
@@ -51,16 +54,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn day01_part1() {
-        let filename = "data/2026-01-example.txt".to_string();
+    fn part1() {
+        let filename = format!("data/{YEAR}-{DAY}-example.txt");
         let data = parse_data(filename).unwrap();
-        assert_eq!(day01(data), 186276);
+        assert_eq!(day01(&data), 186276);
     }
 
     #[test]
-    fn day01_part2() {
-        let filename = "data/2026-01-example.txt".to_string();
+    fn part2() {
+        let filename = format!("data/{YEAR}-{DAY}-example.txt");
         let data = parse_data(filename).unwrap();
-        assert_eq!(day02(data), 193050);
+        assert_eq!(day02(&data), 193050);
     }
 }
