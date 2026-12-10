@@ -5,8 +5,8 @@ const DAY: &str = "02";
 
 fn main() {
     let data = parse_data(format!("data/{YEAR}-{DAY}.txt")).expect("Invalid input data");
-    println!("Day 1: {:?}", day01(&data));
-    println!("Day 2: {:?}", day02(&data));
+    println!("Part 1: {:?}", day01(&data));
+    println!("Part 2: {:?}", day02(&data));
 }
 
 struct WaypointTracker {
