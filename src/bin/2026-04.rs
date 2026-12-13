@@ -1,40 +1,67 @@
-use std::collections::HashSet;
+use std::{cmp::min, collections::HashSet};
 
-use adventofcode_rust::utils::{file::read_to_lines, string::*};
+use adventofcode_rust::utils::file::{read_to_lines, read_to_string};
 
 const YEAR: &str = "2026";
 const DAY: &str = "04";
 
 fn main() {
-    let data = parse_data(format!("data/{YEAR}-{DAY}.txt")).expect("Invalid input data");
-    println!("Part 1: {:?}", day01(&data));
-    println!("Part 2: {:?}", day02(&data));
+    let filename = format!("data/{YEAR}-{DAY}.txt");
+    println!("Part 1: {:?}", day01(&filename));
+    println!("Part 2: {:?}", day02(&filename));
 }
 
-fn parse_data(filename: String) -> Result<Vec<String>, std::io::Error> {
-    read_to_lines(filename)
+#[derive(Debug)]
+struct AlphabetCandidates {
+    collapsed: Option<char>,
 }
 
-fn print_barcode(instructions: &str, length: usize) -> String {
-    repeatedly(instructions, length)
-}
-
-fn barcodes_match(a: &str, b: &str) -> bool {
-    if a.len() == b.len() {
-        //dbg!(a, b);
-
-        let a: Vec<char> = a.chars().collect();
-        let b: Vec<char> = b.chars().collect();
-
-        for i in 0..a.len() {
-            if a[i] != '?' && b[i] != '?' && a[i] != b[i] {
-                return false;
-            }
-        }
-        return true;
+impl AlphabetCandidates {
+    pub fn new() -> Self {
+        Self { collapsed: None }
     }
 
-    false
+    pub fn collapse(&mut self, c: char) -> bool {
+        match self.collapsed {
+            Some(v) => c == v,
+            None => {
+                self.collapsed = Some(c);
+                true
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Collapsible {
+    valid: bool,
+    data: Vec<AlphabetCandidates>,
+}
+
+impl Collapsible {
+    pub fn new(length: usize) -> Self {
+        let mut data = vec![];
+        for _ in 0..length {
+            data.push(AlphabetCandidates::new());
+        }
+
+        Self { data, valid: true }
+    }
+
+    pub fn valid(&self) -> bool {
+        self.valid
+    }
+
+    pub fn refine(&mut self, s: &str) {
+        for (i, c) in s.chars().enumerate() {
+            if c != '?' {
+                let at_pos = &mut self.data[i];
+                if !at_pos.collapse(c) {
+                    self.valid = false;
+                }
+            }
+        }
+    }
 }
 
 fn find_shortest(input: String) -> usize {
@@ -55,41 +82,40 @@ fn find_shortest(input: String) -> usize {
             acc
         });
 
-    // Input is only '?'s so any one letter matches
     if alphabet.is_empty() {
         return 1;
     }
 
-    //dbg!(&alphabet);
-
     for length in alphabet.len()..=input.len() {
-        let permutations = permutations(&alphabet, length);
+        let mut collapsible = Collapsible::new(length);
+        let mut i = 0;
 
-        //dbg!(&permutations);
-
-        for permutation in permutations {
-            let printout = print_barcode(&permutation, input.len());
-
-            if barcodes_match(&printout, &input) {
-                //dbg!("MATCH: ", &permutation);
-                return permutation.len();
-            }
+        while collapsible.valid() && i <= input.len() {
+            let s = &input[i..min(i + length, input.len())];
+            collapsible.refine(s);
+            i += length;
+        }
+        if collapsible.valid() {
+            return length;
         }
     }
     0
 }
 
-fn day01(data: &Vec<String>) -> usize {
+fn day01(filename: &str) -> usize {
+    let data = read_to_lines(filename.to_string()).expect("Invalid file");
     let mut sum = 0;
 
     for s in data {
-        sum += find_shortest(s.to_string());
+        sum += find_shortest(s);
     }
     sum
 }
 
-fn day02(grid: &Vec<String>) -> u32 {
-    0
+fn day02(filename: &str) -> usize {
+    let data = read_to_string(filename.to_string()).expect("Invalid file");
+
+    find_shortest(data.to_string())
 }
 
 #[cfg(test)]
