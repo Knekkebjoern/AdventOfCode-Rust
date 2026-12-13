@@ -12,37 +12,16 @@ fn main() {
 }
 
 #[derive(Debug)]
-struct AlphabetCandidates {
-    collapsed: Option<char>,
-}
-
-impl AlphabetCandidates {
-    pub fn new() -> Self {
-        Self { collapsed: None }
-    }
-
-    pub fn collapse(&mut self, c: char) -> bool {
-        match self.collapsed {
-            Some(v) => c == v,
-            None => {
-                self.collapsed = Some(c);
-                true
-            }
-        }
-    }
-}
-
-#[derive(Debug)]
 struct Collapsible {
     valid: bool,
-    data: Vec<AlphabetCandidates>,
+    data: Vec<Option<char>>,
 }
 
 impl Collapsible {
     pub fn new(length: usize) -> Self {
         let mut data = vec![];
         for _ in 0..length {
-            data.push(AlphabetCandidates::new());
+            data.push(None);
         }
 
         Self { data, valid: true }
@@ -55,9 +34,12 @@ impl Collapsible {
     pub fn refine(&mut self, s: &str) {
         for (i, c) in s.chars().enumerate() {
             if c != '?' {
-                let at_pos = &mut self.data[i];
-                if !at_pos.collapse(c) {
-                    self.valid = false;
+                if let Some(at_pos) = &self.data[i] {
+                    if *at_pos != c {
+                        self.valid = false;
+                    }
+                } else {
+                    self.data[i] = Some(c);
                 }
             }
         }
