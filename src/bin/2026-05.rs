@@ -1,8 +1,12 @@
+use std::collections::HashSet;
+
 use adventofcode_rust::utils::file::read_to_string;
+use itertools::{Itertools, repeat_n};
 use nom::{
     IResult, Parser,
     branch::alt,
     bytes::complete::{tag, take_until},
+    character::complete::{anychar, space0},
     multi::many0,
     sequence::delimited,
 };
@@ -12,61 +16,209 @@ const DAY: &str = "05";
 
 fn main() {
     let filename = format!("data/{YEAR}-{DAY}.txt");
-    let data = parse_data(filename).expect("Invalid input");
+    let s = read_to_string(filename).expect("Can't read file");
 
-    println!("Part 1: {:?}", day01(&data));
-    println!("Part 2: {:?}", day02(&data));
+    let instructions = parse_data(&s).expect("Invalid input");
+
+    println!("Part 1: {:?}", day01(&instructions));
+    println!("Part 2: {:?}", day02(&instructions));
+}
+
+fn from_int(input: &str) -> Result<i32, std::num::ParseIntError> {
+    i32::from_str_radix(input, 10)
+}
+
+fn single_digit(input: &str) -> IResult<&str, (char, i32)> {
+    if input.len() != 1 {
+        return Err(nom::Err::Error(nom::error::Error::new(
+            "",
+            nom::error::ErrorKind::Eof,
+        )));
+    }
+
+    let c: char = input.chars().collect::<Vec<char>>()[0];
+    if let Ok(d) = from_int(&c.to_string()) {
+        Ok(("", (c, d)))
+    } else {
+        Err(nom::Err::Error(nom::error::Error::new(
+            "",
+            nom::error::ErrorKind::Eof,
+        )))
+    }
+}
+
+fn parse_append(input: &str) -> IResult<&str, Instruction> {
+    let (rest, (c, _d)) = single_digit.parse(input)?;
+
+    Ok((rest, Instruction::Append(c)))
 }
 
 fn parse_divide(input: &str) -> IResult<&str, Instruction> {
-    dbg!("divide", input);
-    let (rest, _) = tag("/")(input)?;
-    match i32::from_str_radix(rest, 10) {
-        Ok(v) => Ok((rest, Instruction::Divide(v))),
-        Err(e) => Err<e>,
-    }
-
-
+    let (rest, (_, (_c, d))) = (tag("/"), single_digit).parse(input)?;
+    Ok((rest, Instruction::Divide(d)))
 }
 
 fn parse_multiply(input: &str) -> IResult<&str, Instruction> {
-    dbg!("multiply", input);
-    let (rest, _) = tag("*").parse(input)?;
-    //let (rest, v) = take_while(alpha1)(rest);
+    let (rest, _) = tag("*")(input)?;
+    match from_int(rest) {
+        Ok(v) => Ok((rest, Instruction::Multiply(v))),
+        Err(_) => panic!("Can't parse int"),
+    }
+}
 
-    Ok((rest, Instruction::Multiply(1)))
+fn parse_replace(input: &str) -> IResult<&str, Instruction> {
+    let (rest, (a, _, b)) = (anychar, tag("->"), anychar).parse(input)?;
+
+    Ok((rest, Instruction::Replace(a, b)))
+}
+
+fn parse_octal(input: &str) -> IResult<&str, Instruction> {
+    let (rest, _) = tag("oct")(input)?;
+
+    Ok((rest, Instruction::Octal))
+}
+
+fn parse_backspace(input: &str) -> IResult<&str, Instruction> {
+    let (rest, _) = tag("bksp")(input)?;
+
+    Ok((rest, Instruction::Backspace))
 }
 
 fn parse_instruction(input: &str) -> IResult<&str, Instruction> {
-    let (rest, s) = delimited(tag("["), take_until("]"), tag("]")).parse(input)?;
+    let (rest, _) = space0.parse(input)?;
+    let (rest, s) = delimited(tag("["), take_until("]"), tag("]")).parse(rest)?;
 
-    let (_, instruction) = alt((parse_divide, parse_multiply)).parse(s)?;
+    let (_, instruction) = alt((
+        parse_append,
+        parse_divide,
+        parse_multiply,
+        parse_replace,
+        parse_octal,
+        parse_backspace,
+    ))
+    .parse(s)?;
     Ok((rest, instruction))
 }
 
-fn parse_data(filename: String) -> Result<Vec<Instruction>, std::io::Error> {
-    let s = read_to_string(filename)?;
-    let (_rest, instructions) = many0(parse_instruction).parse(&s).expect("Invalid input");
+fn parse_data(data: &str) -> Result<Vec<Instruction>, std::io::Error> {
+    let (_rest, instructions) = many0(parse_instruction)
+        .parse(&data)
+        .expect("Invalid input");
 
     Ok(instructions)
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 enum Instruction {
-    Append(i32),       // [A]
-    Multiply(i32),     // [*A]
-    Divide(i32),       // [/A]
-    Replace(i32, i32), // [A->B]
-    Octal,             // [oct]
-    Backspace,         // [bksp]
+    Append(char),        // [A]
+    Multiply(i32),       // [*A]
+    Divide(i32),         // [/A]
+    Replace(char, char), // [A->B]
+    Octal,               // [oct]
+    Backspace,           // [bksp]
 }
 
-fn day01(instructions: &[Instruction]) -> usize {
-    0
+fn day01(instructions: &Vec<Instruction>) -> i32 {
+    total_sum(instructions, 3)
 }
 
-fn day02(instructions: &[Instruction]) -> usize {
-    0
+fn day02(instructions: &Vec<Instruction>) -> i32 {
+    total_sum(instructions, instructions.len())
+}
+
+struct Oven {
+    d: i32,
+    s: String,
+}
+
+impl Oven {
+    pub fn new() -> Self {
+        Self {
+            d: 0,
+            s: "0".to_string(),
+        }
+    }
+
+    pub fn compute(&mut self, instructions: Vec<&Instruction>) {
+        for instruction in instructions.iter() {
+            //dbg!(&instruction, &self.s, self.d);
+            match instruction {
+                Instruction::Append(c) => {
+                    let new_s = if self.d == 0 {
+                        c.to_string()
+                    } else {
+                        let mut s = self.s.clone();
+                        s.push(*c);
+                        s
+                    };
+                    if new_s.len() <= 4 {
+                        self.s = new_s;
+                        self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
+                    }
+                }
+                Instruction::Multiply(d) => {
+                    let new_d = self.d * d;
+                    let new_s = format!("{}", new_d);
+                    if new_s.len() <= 4 {
+                        self.d = new_d;
+                        self.s = new_s;
+                    }
+                }
+                Instruction::Divide(d) => {
+                    self.d /= d;
+                    self.s = format!("{}", self.d);
+                }
+                Instruction::Replace(a, b) => {
+                    self.s = self.s.replace(*a, &b.to_string());
+                    self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
+                }
+                Instruction::Octal => {
+                    let new_s = format!("{:o}", self.d);
+                    if new_s.len() <= 4 {
+                        self.s = new_s;
+                        self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
+                    } else {
+                        dbg!(self.d, new_s);
+                    }
+                }
+                Instruction::Backspace => {
+                    if self.s.len() == 1 {
+                        self.s = "0".to_string();
+                    } else {
+                        self.s = self.s[0..self.s.len() - 1].to_string();
+                    }
+                    self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
+                }
+            }
+            //dbg!(&instructions, self.d);
+        }
+    }
+}
+
+fn process_buttons(instructions: Vec<&Instruction>) -> i32 {
+    let mut oven = Oven::new();
+    oven.compute(instructions);
+
+    oven.d
+}
+
+fn total_sum(instructions: &Vec<Instruction>, presses: usize) -> i32 {
+    let mut vals = HashSet::<i32>::new();
+
+    for combination in repeat_n(instructions.iter(), presses).multi_cartesian_product() {
+        //let tmp = combination.clone();
+
+        let d = process_buttons(combination);
+
+        if d != 0 {
+            vals.insert(d);
+            //dbg!(&tmp);
+            //dbg!(d);
+        }
+    }
+
+    dbg!(&vals,);
+    vals.iter().fold(0, |acc, v| acc + *v)
 }
 
 #[cfg(test)]
@@ -75,15 +227,97 @@ mod tests {
 
     #[test]
     fn parsing() {
+        assert_eq!(Ok(("", Instruction::Append('4'))), parse_instruction("[4]"));
+
+        assert_eq!(Ok(("", Instruction::Divide(2))), parse_instruction("[/2]"));
+
         assert_eq!(
-            Ok(("", Instruction::Divide(10))),
-            parse_instruction("[/10]")
+            Ok(("", Instruction::Multiply(2))),
+            parse_instruction("[*2]")
+        );
+
+        assert_eq!(
+            Ok(("", Instruction::Replace('2', '3'))),
+            parse_instruction("[2->3]")
+        );
+
+        assert_eq!(Ok(("", Instruction::Octal)), parse_instruction("[oct]"));
+        assert_eq!(
+            Ok(("", Instruction::Backspace)),
+            parse_instruction("[bksp]")
         );
     }
 
     #[test]
-    fn part1() {}
+    fn part1() {
+        let buttons = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        let instructions = parse_data(buttons).expect("");
+
+        let refs = instructions.iter().map(|i| i).collect();
+
+        assert_eq!(
+            vec![
+                &Instruction::Append('9'),
+                &Instruction::Multiply(9),
+                &Instruction::Divide(2),
+                &Instruction::Replace('1', '9'),
+                &Instruction::Octal,
+                &Instruction::Backspace
+            ],
+            refs
+        );
+
+        let res = process_buttons(refs);
+        assert_eq!(5, res);
+
+        let res = process_buttons(vec![
+            &Instruction::Append('9'),
+            &Instruction::Append('9'),
+            &Instruction::Append('9'),
+        ]);
+        assert_eq!(999, res);
+
+        let res = process_buttons(vec![
+            &Instruction::Append('9'),
+            &Instruction::Append('9'),
+            &Instruction::Multiply(9),
+        ]);
+        assert_eq!(891, res);
+
+        let res = process_buttons(vec![
+            &Instruction::Append('9'),
+            &Instruction::Multiply(9),
+            &Instruction::Append('9'),
+        ]);
+        assert_eq!(819, res);
+
+        let res = process_buttons(vec![
+            &Instruction::Append('4'),
+            &Instruction::Append('0'),
+            &Instruction::Append('9'),
+            &Instruction::Append('6'),
+            &Instruction::Multiply(2),
+        ]);
+        assert_eq!(8192, res);
+
+        let res = process_buttons(vec![
+            &Instruction::Append('4'),
+            &Instruction::Append('0'),
+            &Instruction::Append('9'),
+            &Instruction::Append('6'),
+            &Instruction::Multiply(2),
+            &Instruction::Multiply(2), // len() > 4
+        ]);
+        assert_eq!(8192, res);
+
+        assert_eq!(4268, total_sum(&instructions, 3));
+    }
 
     #[test]
-    fn part2() {}
+    fn part2() {
+        let buttons = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        let instructions = parse_data(buttons).expect("");
+
+        assert_eq!(35332647, total_sum(&instructions, instructions.len()));
+    }
 }
