@@ -119,11 +119,11 @@ enum Instruction {
 }
 
 fn day01(instructions: &Vec<Instruction>) -> i32 {
-    total_sum(instructions, 3)
+    total_sum_n_presses(instructions, 3)
 }
 
 fn day02(instructions: &Vec<Instruction>) -> i32 {
-    total_sum(instructions, instructions.len())
+    total_sum_all(instructions)
 }
 
 struct Oven {
@@ -141,7 +141,6 @@ impl Oven {
 
     pub fn compute(&mut self, instructions: Vec<&Instruction>) {
         for instruction in instructions.iter() {
-            //dbg!(&instruction, &self.s, self.d);
             match instruction {
                 Instruction::Append(c) => {
                     let new_s = if self.d == 0 {
@@ -177,20 +176,18 @@ impl Oven {
                     if new_s.len() <= 4 {
                         self.s = new_s;
                         self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
-                    } else {
-                        dbg!(self.d, new_s);
                     }
                 }
                 Instruction::Backspace => {
                     if self.s.len() == 1 {
                         self.s = "0".to_string();
+                        self.d = 0;
                     } else {
                         self.s = self.s[0..self.s.len() - 1].to_string();
+                        self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
                     }
-                    self.d = i32::from_str_radix(&self.s, 10).expect("Failed to parse");
                 }
             }
-            //dbg!(&instructions, self.d);
         }
     }
 }
@@ -202,23 +199,41 @@ fn process_buttons(instructions: Vec<&Instruction>) -> i32 {
     oven.d
 }
 
-fn total_sum(instructions: &Vec<Instruction>, presses: usize) -> i32 {
+fn total_sum_n_presses(instructions: &Vec<Instruction>, presses: usize) -> i32 {
     let mut vals = HashSet::<i32>::new();
 
     for combination in repeat_n(instructions.iter(), presses).multi_cartesian_product() {
-        //let tmp = combination.clone();
-
         let d = process_buttons(combination);
 
         if d != 0 {
             vals.insert(d);
-            //dbg!(&tmp);
-            //dbg!(d);
         }
     }
 
-    dbg!(&vals,);
     vals.iter().fold(0, |acc, v| acc + *v)
+}
+
+fn total_sum_all(instructions: &Vec<Instruction>) -> i32 {
+    let mut results = HashSet::<i32>::new();
+
+    let mut candidates: Vec<(i32, Vec<&Instruction>)> =
+        instructions.iter().map(|i| (0 as i32, vec![i])).collect();
+
+    while !candidates.is_empty() {
+        if let Some((prev_d, candidate)) = candidates.pop() {
+            let d = process_buttons(candidate.clone());
+            if d != prev_d && !results.contains(&d) {
+                results.insert(d);
+                for instruction in instructions {
+                    let mut new_candidate = candidate.clone();
+                    new_candidate.push(instruction);
+                    candidates.push((d, new_candidate));
+                }
+            }
+        }
+    }
+    let x = results.iter().fold(0, |acc, x| acc + *x);
+    x
 }
 
 #[cfg(test)]
@@ -310,14 +325,15 @@ mod tests {
         ]);
         assert_eq!(8192, res);
 
-        assert_eq!(4268, total_sum(&instructions, 3));
+        assert_eq!(4268, total_sum_n_presses(&instructions, 3));
     }
 
     #[test]
     fn part2() {
         let buttons = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        //let buttons = "[9] [*9] [/2]";
         let instructions = parse_data(buttons).expect("");
 
-        assert_eq!(35332647, total_sum(&instructions, instructions.len()));
+        assert_eq!(35332647, total_sum_all(&instructions));
     }
 }
