@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use adventofcode_rust::utils::file::read_to_lines;
+use adventofcode_rust::utils::geometry::Edge;
 use nom::{
     IResult, Parser, bytes::complete::tag, character::complete::digit1, combinator::map_res,
     multi::separated_list1,
@@ -40,12 +41,6 @@ fn parse_line(line: &str) -> Result<Vec<Edge>, std::io::Error> {
     Ok(edges)
 }
 
-#[derive(Debug, Clone, Hash, PartialEq)]
-struct Edge {
-    pub a: u32,
-    pub b: u32,
-}
-
 fn day01(edges: &Vec<Edge>) -> u32 {
     let mut graph = Graph::new(edges.clone());
     while graph.shrink() != 0 {
@@ -60,12 +55,6 @@ fn day01(edges: &Vec<Edge>) -> u32 {
 
 fn day02(edges: &Vec<Edge>) -> u32 {
     0
-}
-
-impl Edge {
-    pub fn new(a: u32, b: u32) -> Self {
-        Self { a, b }
-    }
 }
 
 #[derive(Debug)]
@@ -164,6 +153,10 @@ impl Graph {
 #[cfg(test)]
 mod tests {
 
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    use adventofcode_rust::utils::geometry::{Square, Vertex};
+
     use crate::*;
 
     #[test]
@@ -209,5 +202,162 @@ mod tests {
     }
 
     #[test]
-    fn part2() {}
+    fn hashing() {
+        let square = Square::new(4, 1, 6, 9);
+        let v1 = Vertex::new(4, 1, 6);
+        let v2 = Vertex::new(6, 9, 4);
+        let v3 = Vertex::new(9, 6, 1);
+        let v4 = Vertex::new(1, 4, 9);
+        let mut vertices_set = HashSet::<Vertex>::new();
+        vertices_set.insert(v1.clone());
+        vertices_set.insert(v2.clone());
+        vertices_set.insert(v3.clone());
+        vertices_set.insert(v4.clone());
+        assert_eq!(Square::from_vertices(&v1, &v2), Some(square.clone()));
+        for v in square.vertices() {
+            assert_eq!(
+                vertices_set.contains(&v),
+                true,
+                "Vertices set doesn't contain {v}"
+            );
+        }
+
+        // Same squares
+        let square1 = Square::new(4, 1, 6, 9);
+        let square2 = Square::new(6, 9, 4, 1);
+        let mut hasher1 = DefaultHasher::new();
+        let mut hasher2 = DefaultHasher::new();
+
+        square1.hash(&mut hasher1);
+        square2.hash(&mut hasher2);
+        assert_eq!(hasher1.finish(), hasher2.finish());
+    }
+
+    #[test]
+    fn part2() {
+        // id 1 (11,20)
+        // id 2 (10,22)
+        // id 3 (12,20)
+
+        // id 7 -> (12,22)
+
+        // 4--9--2
+        // |  |  |
+        // 1--6--5
+        // |  |  |
+        // 3--8--7
+
+        let test_edges = vec!["7-8", "6-9,8", "1-4,6", "5-7,6,2", "9-2,4", "3-1", "8-3"];
+
+        let mut edges = vec![];
+        for line in test_edges {
+            edges.append(&mut parse_line(&line).expect("Invalid input"));
+        }
+
+        assert_eq!(edges.len(), 12);
+        assert_eq!(Vertex::from_edges(&Edge::new(9, 4), &Edge::new(3, 1)), None);
+
+        let mut vertices_set = HashSet::<Vertex>::new();
+        for (i, e1) in edges.iter().enumerate() {
+            for e2 in &edges[i..edges.len()] {
+                if let Some(vertex) = Vertex::from_edges(e1, e2) {
+                    //println!("{:?} {:?} -> {:?}", e1, e2, &vertex);
+                    vertices_set.insert(vertex);
+                }
+            }
+        }
+
+        assert_eq!(vertices_set.len(), 22);
+
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(1, 4, 9), &Vertex::new(1, 6, 9)),
+            Some(Square::new(1, 4, 9, 6))
+        );
+
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(1, 6, 9), &Vertex::new(1, 4, 9)),
+            Some(Square::new(1, 6, 9, 4))
+        );
+
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(9, 6, 1), &Vertex::new(1, 4, 9)),
+            Some(Square::new(9, 6, 1, 4))
+        );
+
+        // Same vertex
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(1, 4, 9), &Vertex::new(1, 4, 9)),
+            None,
+        );
+
+        // partially connected
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(1, 4, 9), &Vertex::new(1, 6, 8)),
+            None,
+        );
+
+        // unconnected
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(1, 4, 2), &Vertex::new(3, 4, 5)),
+            None,
+        );
+
+        // Squares are equal
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(9, 6, 1), &Vertex::new(1, 4, 9))
+                == Square::from_vertices(&Vertex::new(9, 6, 1), &Vertex::new(1, 4, 9)),
+            true,
+        );
+        assert_eq!(
+            Square::from_vertices(&Vertex::new(6, 1, 4), &Vertex::new(4, 9, 6))
+                == Square::from_vertices(&Vertex::new(9, 6, 1), &Vertex::new(1, 4, 9)),
+            true,
+        );
+
+        // Reversed square
+        assert_eq!(
+            Square::from_reversed(&Square::new(1, 2, 3, 4)),
+            Square::new(1, 4, 3, 2)
+        );
+
+        let vertices: Vec<Vertex> = vertices_set.clone().into_iter().collect();
+
+        let mut squares_set = HashSet::<Square>::new();
+        for i in 0..vertices.len() - 1 {
+            for j in i + 1..vertices.len() {
+                let v1 = &vertices[i];
+                let v2 = &vertices[j];
+                if let Some(square) = Square::from_vertices(&v1, &v2) {
+                    let mut valid = true;
+                    for v in &square.vertices() {
+                        if !vertices_set.contains(&v) {
+                            valid = false;
+                        }
+                    }
+                    if valid {
+                        squares_set.insert(square);
+                    }
+                }
+            }
+        }
+
+        //dbg!(&squares_set);
+        let mut squares: Vec<Square> = squares_set.clone().into_iter().collect();
+        for i in 0..squares.len() - 1 {
+            for j in i + 1..squares.len() {
+                let square1 = &squares[i];
+                let mut square2 = &squares[j];
+
+                println!("------");
+                //dbg!(&square1);
+                for square2 in [&squares[j], &Square::from_reversed(&squares[j])] {
+                    //dbg!(&square2);
+                    if let Some((face1, face2)) = square1.get_matching_faces(square2) {
+                        dbg!(&square1, &face1);
+                        dbg!(&square2, &face2);
+                    }
+                }
+            }
+        }
+    }
 }
