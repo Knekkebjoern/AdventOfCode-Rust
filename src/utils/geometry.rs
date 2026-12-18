@@ -177,6 +177,18 @@ impl Square {
         }
         None
     }
+
+    // Rotate clockwise
+    pub fn rotate(&mut self, steps: u32) {
+        let steps = steps % 4;
+        for _ in 0..steps {
+            let tmp = self.a;
+            self.a = self.d;
+            self.d = self.c;
+            self.c = self.b;
+            self.b = tmp;
+        }
+    }
 }
 
 impl PartialEq for Square {

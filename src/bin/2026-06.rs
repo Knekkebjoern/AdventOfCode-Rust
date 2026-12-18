@@ -155,7 +155,7 @@ mod tests {
 
     use std::hash::{DefaultHasher, Hash, Hasher};
 
-    use adventofcode_rust::utils::geometry::{Square, Vertex};
+    use adventofcode_rust::utils::geometry::{OrthogonalDirection::*, Square, Vertex};
 
     use crate::*;
 
@@ -342,20 +342,52 @@ mod tests {
         }
 
         //dbg!(&squares_set);
-        let mut squares: Vec<Square> = squares_set.clone().into_iter().collect();
-        for i in 0..squares.len() - 1 {
-            for j in i + 1..squares.len() {
-                let square1 = &squares[i];
-                let mut square2 = &squares[j];
+        let mut remaining: Vec<Square> = squares_set.clone().into_iter().collect();
+        // Our starting square
+        let mut processed = vec![remaining.pop().unwrap()];
 
-                println!("------");
-                //dbg!(&square1);
-                for square2 in [&squares[j], &Square::from_reversed(&squares[j])] {
-                    //dbg!(&square2);
-                    if let Some((face1, face2)) = square1.get_matching_faces(square2) {
-                        dbg!(&square1, &face1);
-                        dbg!(&square2, &face2);
+        for i in 0..processed.len() {
+            let square1 = processed[i].clone();
+            for j in 0..remaining.len() {
+                let square2 = remaining[j].clone();
+                let a = if let Some((face1, face2)) = square1.get_matching_faces(&square2) {
+                    Some((face1, face2, square2))
+                } else {
+                    let reversed_square = Square::from_reversed(&square2);
+
+                    if let Some((face1, face2)) = square1.get_matching_faces(&reversed_square) {
+                        Some((face1, face2, reversed_square.clone()))
+                    } else {
+                        None
                     }
+                };
+
+                if let Some((face1, face2, mut square2)) = a {
+                    match (face1, face2) {
+                        (North, South) => {}
+                        (South, North) => {}
+                        (East, West) => {}
+                        (West, East) => {}
+                        (North, North) => {
+                            square2.rotate(2);
+                        }
+                        (North, East) => square2.rotate(1),
+                        (North, West) => square2.rotate(3),
+                        (South, South) => square2.rotate(2),
+                        (South, East) => square2.rotate(3),
+                        (South, West) => square2.rotate(1),
+                        (East, North) => square2.rotate(1),
+                        (East, South) => square2.rotate(3),
+                        (East, East) => square2.rotate(2),
+                        (West, North) => square2.rotate(1),
+                        (West, South) => square2.rotate(3),
+                        (West, West) => square2.rotate(2),
+                    };
+
+                    dbg!(&square1);
+                    dbg!(&square2);
+                    remaining.remove(j);
+                    processed.push(square2);
                 }
             }
         }
