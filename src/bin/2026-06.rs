@@ -1,7 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
-use adventofcode_rust::utils::file::read_to_lines;
-use adventofcode_rust::utils::geometry::Edge;
+use adventofcode_rust::utils::geometry::{
+    Edge,
+    OrthogonalDirection::{self, *},
+    Square,
+};
+use adventofcode_rust::utils::{file::read_to_lines, geometry::Vertex};
 use nom::{
     IResult, Parser, bytes::complete::tag, character::complete::digit1, combinator::map_res,
     multi::separated_list1,
@@ -150,12 +154,116 @@ impl Graph {
     }
 }
 
+pub fn edges_to_vertices(edges: &[Edge]) -> HashSet<Vertex> {
+    let mut vertices_set = HashSet::<Vertex>::new();
+    for (i, e1) in edges.iter().enumerate() {
+        for e2 in &edges[i..edges.len()] {
+            if let Some(vertex) = Vertex::from_edges(e1, e2) {
+                //println!("{:?} {:?} -> {:?}", e1, e2, &vertex);
+                vertices_set.insert(vertex);
+            }
+        }
+    }
+    vertices_set
+}
+
+pub fn vertices_to_squares(vertices_set: &HashSet<Vertex>) -> HashSet<Square> {
+    let vertices: Vec<Vertex> = vertices_set.clone().into_iter().collect();
+    let mut squares_set = HashSet::<Square>::new();
+    for i in 0..vertices.len() - 1 {
+        for j in i + 1..vertices.len() {
+            let v1 = &vertices[i];
+            let v2 = &vertices[j];
+            if let Some(square) = Square::from_vertices(&v1, &v2) {
+                let mut valid = true;
+                for v in &square.vertices() {
+                    if !vertices_set.contains(&v) {
+                        valid = false;
+                    }
+                }
+                if valid {
+                    squares_set.insert(square);
+                }
+            }
+        }
+    }
+    squares_set
+}
+
+pub fn match_rotated(square1: &Square, square2: &Square) -> Option<(OrthogonalDirection, Square)> {
+    let matched_info = if let Some((face1, face2)) = square1.get_matching_faces(&square2) {
+        Some((face1, face2, square2.clone()))
+    } else {
+        let reversed_square = Square::from_reversed(&square2);
+
+        if let Some((face1, face2)) = square1.get_matching_faces(&reversed_square) {
+            Some((face1, face2, reversed_square.clone()))
+        } else {
+            None
+        }
+    };
+
+    if let Some((face1, face2, mut square2)) = matched_info {
+        match (&face1, &face2) {
+            (North, South) => {}
+            (South, North) => {}
+            (East, West) => {}
+            (West, East) => {}
+            (North, North) => {
+                square2.rotate(2);
+            }
+            (North, East) => square2.rotate(1),
+            (North, West) => square2.rotate(3),
+            (South, South) => square2.rotate(2),
+            (South, East) => square2.rotate(3),
+            (South, West) => square2.rotate(1),
+            (East, North) => square2.rotate(1),
+            (East, South) => square2.rotate(3),
+            (East, East) => square2.rotate(2),
+            (West, North) => square2.rotate(1),
+            (West, South) => square2.rotate(3),
+            (West, West) => square2.rotate(2),
+        };
+        Some((face1, square2))
+    } else {
+        None
+    }
+}
+
+pub fn match_squares(squares_set: HashSet<Square>) -> Vec<((i32, i32), Square)> {
+    let mut unmatched: Vec<Square> = squares_set.clone().into_iter().collect();
+    // Our starting square
+    let mut matched = vec![((0, 0), unmatched.pop().unwrap())];
+
+    while !unmatched.is_empty() {
+        for i in 0..matched.len() {
+            let ((x, y), square1) = matched[i].clone();
+            // Traverse backwards so that we can delete along the way
+            for j in (0..unmatched.len()).rev() {
+                // square2 matches face1 of square1
+                if let Some((face1, square2)) = match_rotated(&square1, &unmatched[j]) {
+                    unmatched.remove(j);
+                    let pos = match &face1 {
+                        North => (x, y + 1),
+                        South => (x, y - 1),
+                        East => (x + 1, y),
+                        West => (x - 1, y),
+                    };
+                    matched.push((pos, square2));
+                }
+            }
+        }
+    }
+    dbg!(&matched);
+    matched
+}
+
 #[cfg(test)]
 mod tests {
 
     use std::hash::{DefaultHasher, Hash, Hasher};
 
-    use adventofcode_rust::utils::geometry::{OrthogonalDirection::*, Square, Vertex};
+    use adventofcode_rust::utils::geometry::{Square, Vertex};
 
     use crate::*;
 
@@ -257,15 +365,7 @@ mod tests {
         assert_eq!(edges.len(), 12);
         assert_eq!(Vertex::from_edges(&Edge::new(9, 4), &Edge::new(3, 1)), None);
 
-        let mut vertices_set = HashSet::<Vertex>::new();
-        for (i, e1) in edges.iter().enumerate() {
-            for e2 in &edges[i..edges.len()] {
-                if let Some(vertex) = Vertex::from_edges(e1, e2) {
-                    //println!("{:?} {:?} -> {:?}", e1, e2, &vertex);
-                    vertices_set.insert(vertex);
-                }
-            }
-        }
+        let vertices_set = edges_to_vertices(&edges);
 
         assert_eq!(vertices_set.len(), 22);
 
@@ -320,76 +420,8 @@ mod tests {
             Square::new(1, 4, 3, 2)
         );
 
-        let vertices: Vec<Vertex> = vertices_set.clone().into_iter().collect();
+        let squares_set = vertices_to_squares(&vertices_set);
 
-        let mut squares_set = HashSet::<Square>::new();
-        for i in 0..vertices.len() - 1 {
-            for j in i + 1..vertices.len() {
-                let v1 = &vertices[i];
-                let v2 = &vertices[j];
-                if let Some(square) = Square::from_vertices(&v1, &v2) {
-                    let mut valid = true;
-                    for v in &square.vertices() {
-                        if !vertices_set.contains(&v) {
-                            valid = false;
-                        }
-                    }
-                    if valid {
-                        squares_set.insert(square);
-                    }
-                }
-            }
-        }
-
-        //dbg!(&squares_set);
-        let mut remaining: Vec<Square> = squares_set.clone().into_iter().collect();
-        // Our starting square
-        let mut processed = vec![remaining.pop().unwrap()];
-
-        for i in 0..processed.len() {
-            let square1 = processed[i].clone();
-            for j in 0..remaining.len() {
-                let square2 = remaining[j].clone();
-                let a = if let Some((face1, face2)) = square1.get_matching_faces(&square2) {
-                    Some((face1, face2, square2))
-                } else {
-                    let reversed_square = Square::from_reversed(&square2);
-
-                    if let Some((face1, face2)) = square1.get_matching_faces(&reversed_square) {
-                        Some((face1, face2, reversed_square.clone()))
-                    } else {
-                        None
-                    }
-                };
-
-                if let Some((face1, face2, mut square2)) = a {
-                    match (face1, face2) {
-                        (North, South) => {}
-                        (South, North) => {}
-                        (East, West) => {}
-                        (West, East) => {}
-                        (North, North) => {
-                            square2.rotate(2);
-                        }
-                        (North, East) => square2.rotate(1),
-                        (North, West) => square2.rotate(3),
-                        (South, South) => square2.rotate(2),
-                        (South, East) => square2.rotate(3),
-                        (South, West) => square2.rotate(1),
-                        (East, North) => square2.rotate(1),
-                        (East, South) => square2.rotate(3),
-                        (East, East) => square2.rotate(2),
-                        (West, North) => square2.rotate(1),
-                        (West, South) => square2.rotate(3),
-                        (West, West) => square2.rotate(2),
-                    };
-
-                    dbg!(&square1);
-                    dbg!(&square2);
-                    remaining.remove(j);
-                    processed.push(square2);
-                }
-            }
-        }
+        match_squares(squares_set);
     }
 }

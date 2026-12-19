@@ -1,6 +1,6 @@
 use std::{collections::HashSet, fmt::Display, ops::Add};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum OrthogonalDirection {
     North,
     South,
