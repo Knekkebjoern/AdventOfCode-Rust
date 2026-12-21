@@ -10,6 +10,7 @@ use nom::{
     IResult, Parser, bytes::complete::tag, character::complete::digit1, combinator::map_res,
     multi::separated_list1,
 };
+use tests::squares_to_grid;
 
 const YEAR: &str = "2026";
 const DAY: &str = "06";
@@ -22,8 +23,8 @@ fn main() {
         edges.append(&mut parse_line(&line).expect("Invalid input"));
     }
 
-    println!("Part 1: {:?}", day01(&edges));
-    println!("Part 2: {:?}", day02(&edges));
+    println!("Part 1: {:?}", part1(&edges));
+    println!("Part 2: {:?}", part2(&edges));
 }
 
 fn parse_int(input: &str) -> IResult<&str, u32> {
@@ -45,7 +46,7 @@ fn parse_line(line: &str) -> Result<Vec<Edge>, std::io::Error> {
     Ok(edges)
 }
 
-fn day01(edges: &Vec<Edge>) -> u32 {
+fn part1(edges: &Vec<Edge>) -> u32 {
     let mut graph = Graph::new(edges.clone());
     while graph.shrink() != 0 {
         // dbg!(&graph);
@@ -57,7 +58,14 @@ fn day01(edges: &Vec<Edge>) -> u32 {
     m[0]
 }
 
-fn day02(edges: &Vec<Edge>) -> u32 {
+fn part2(edges: &Vec<Edge>) -> u32 {
+    let vertices_set = edges_to_vertices(&edges);
+    let squares_set = vertices_to_squares(&vertices_set);
+
+    let squares_info = match_squares(squares_set);
+
+    let grid = squares_to_grid(&squares_info);
+
     0
 }
 
@@ -224,6 +232,8 @@ pub fn match_rotated(square1: &Square, square2: &Square) -> Option<(OrthogonalDi
             (West, South) => square2.rotate(3),
             (West, West) => square2.rotate(2),
         };
+        //dbg!((&face1, &face2));
+        //dbg!(&square1, &square2);
         Some((face1, square2))
     } else {
         None
@@ -254,7 +264,6 @@ pub fn match_squares(squares_set: HashSet<Square>) -> Vec<((i32, i32), Square)> 
             }
         }
     }
-    dbg!(&matched);
     matched
 }
 
@@ -341,6 +350,33 @@ mod tests {
         assert_eq!(hasher1.finish(), hasher2.finish());
     }
 
+    pub fn squares_to_grid(squares_info: &Vec<((i32, i32), Square)>) -> HashMap<(i32, i32), u32> {
+        // Y grows up.
+        // lower-left (square.d) == pos. Clockwise from square.a
+        let mut grid = HashMap::<(i32, i32), u32>::new();
+        for (pos, square) in squares_info {
+            //println!("pos [{:?}] square [{:?}]", &pos, &square);
+            for (offset, node) in [
+                ((0, 1), square.a),
+                ((1, 1), square.b),
+                ((1, 0), square.c),
+                ((0, 0), square.d),
+            ] {
+                let coord = (pos.0 + offset.0, pos.1 + offset.1);
+
+                // println!(
+                //     "   node [{:?}] offset [{:?}] => coord [{:?}]",
+                //     &node, &offset, &coord
+                // );
+                if let Some(old) = grid.insert(coord, node) {
+                    //println!("       OLD [{:?}]", &old);
+                    assert!(old == node, "Mismatched nodes for position");
+                }
+            }
+        }
+        grid
+    }
+
     #[test]
     fn part2() {
         // id 1 (11,20)
@@ -422,6 +458,14 @@ mod tests {
 
         let squares_set = vertices_to_squares(&vertices_set);
 
-        match_squares(squares_set);
+        let squares_info = match_squares(squares_set);
+
+        assert_eq!(squares_info.len(), 4);
+
+        let grid = squares_to_grid(&squares_info);
+
+        for (k, v) in grid.iter() {
+            println!("k [{:?}] v [{:?}]", k, v);
+        }
     }
 }
