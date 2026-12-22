@@ -1,3 +1,4 @@
+use std::ops::Sub;
 use std::{collections::HashSet, fmt::Display, ops::Add};
 
 #[derive(Debug, Clone)]
@@ -8,7 +9,7 @@ pub enum OrthogonalDirection {
     West,
 }
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Copy, Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Position2d {
     pub x: i32,
     pub y: i32,
@@ -25,6 +26,14 @@ impl Add<(i32, i32)> for &Position2d {
 
     fn add(self, rhs: (i32, i32)) -> Self::Output {
         Position2d::new(self.x + rhs.0, self.y + rhs.1)
+    }
+}
+
+impl Sub<Position2d> for Position2d {
+    type Output = Position2d;
+
+    fn sub(self, rhs: Position2d) -> Self::Output {
+        Position2d::new(self.x - rhs.x, self.y - rhs.y)
     }
 }
 

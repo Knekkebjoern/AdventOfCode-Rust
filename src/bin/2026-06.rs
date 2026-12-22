@@ -212,6 +212,9 @@ pub fn match_rotated(square1: &Square, square2: &Square) -> Option<(OrthogonalDi
     };
 
     if let Some((face1, face2, mut square2)) = matched_info {
+        // println!("sqare1: {:?}", square1);
+        // println!("sqare2: {:?}", square2);
+        // println!("face1: {:?} face2: {:?}", face1, face2);
         match (&face1, &face2) {
             (North, South) => {}
             (South, North) => {}
@@ -225,8 +228,8 @@ pub fn match_rotated(square1: &Square, square2: &Square) -> Option<(OrthogonalDi
             (South, South) => square2.rotate(2),
             (South, East) => square2.rotate(3),
             (South, West) => square2.rotate(1),
-            (East, North) => square2.rotate(1),
-            (East, South) => square2.rotate(3),
+            (East, North) => square2.rotate(3),
+            (East, South) => square2.rotate(1),
             (East, East) => square2.rotate(2),
             (West, North) => square2.rotate(1),
             (West, South) => square2.rotate(3),
@@ -272,7 +275,7 @@ mod tests {
 
     use std::hash::{DefaultHasher, Hash, Hasher};
 
-    use adventofcode_rust::utils::geometry::{Square, Vertex};
+    use adventofcode_rust::utils::geometry::{Position2d, Square, Vertex};
 
     use crate::*;
 
@@ -353,9 +356,20 @@ mod tests {
     pub fn squares_to_grid(squares_info: &Vec<((i32, i32), Square)>) -> HashMap<(i32, i32), u32> {
         // Y grows up.
         // lower-left (square.d) == pos. Clockwise from square.a
+
+        // pos = (0, 0)
+        //
+        //(0,1)       (1,1)
+        //  a --------- b
+        //  |           |
+        //  |           |
+        //  |           |
+        //  d --------- c
+        //(0,0)       (1,0)
+
         let mut grid = HashMap::<(i32, i32), u32>::new();
         for (pos, square) in squares_info {
-            //println!("pos [{:?}] square [{:?}]", &pos, &square);
+            println!("pos [{:?}] square [{:?}]", &pos, &square);
             for (offset, node) in [
                 ((0, 1), square.a),
                 ((1, 1), square.b),
@@ -369,7 +383,6 @@ mod tests {
                 //     &node, &offset, &coord
                 // );
                 if let Some(old) = grid.insert(coord, node) {
-                    //println!("       OLD [{:?}]", &old);
                     assert!(old == node, "Mismatched nodes for position");
                 }
             }
@@ -464,8 +477,55 @@ mod tests {
 
         let grid = squares_to_grid(&squares_info);
 
-        for (k, v) in grid.iter() {
+        let mut grid_by_node = HashMap::<u32, Position2d>::new();
+        for ((x, y), v) in grid.iter() {
+            grid_by_node.insert(*v, Position2d::new(*x, *y));
+        }
+
+        for (k, v) in grid_by_node.iter() {
             println!("k [{:?}] v [{:?}]", k, v);
         }
+        let pos1 = grid_by_node.get(&1).unwrap().clone();
+        let pos2 = grid_by_node.get(&2).unwrap().clone();
+        let pos3 = grid_by_node.get(&3).unwrap().clone();
+
+        let want1 = Position2d::new(11, 20);
+        let want2 = Position2d::new(10, 22);
+        let want3 = Position2d::new(12, 20);
+
+        let offset1 = want1 - pos1;
+        let offset2 = want2 - pos2;
+        let offset3 = want3 - pos3;
+        println!("Offset1: {:?}", offset1);
+        println!("Offset2: {:?}", offset2);
+        println!("Offset3: {:?}", offset3);
+
+        let offset_x = want2.x - want1.x;
+        let unit_x = (pos2.x - pos1.x) / offset_x;
+        println!("Unit_X:   {:?}", unit_x);
+        println!("Offset_X: {:?}", offset_x);
+
+        let offset_y = want2.y - want1.y;
+        let unit_y = (pos2.y - pos1.y) / offset_y;
+        println!("Unit_Y: {:?}", unit_y);
+        println!("Offset_Y: {:?}", offset_y);
+
+        assert_eq!((pos3.x - pos1.x) / (want3.x - want1.x), unit_x);
+        assert_eq!((pos3.y - pos2.y) / (want3.y - want2.y), unit_y);
+
+        let mut new_grid = HashMap::<u32, Position2d>::new();
+        for (node, pos) in grid_by_node.iter() {
+            new_grid.insert(*node, Position2d::new(pos.x * offset_x, pos.y * offset_y));
+        }
+
+        //dbg!(&new_grid);
+
+        println!("1: {:?}", pos1);
+        println!("2: {:?}", pos2);
+        println!("3: {:?}", pos3);
+
+        assert_eq!(grid_by_node.get(&1), Some(&want1));
+        assert_eq!(grid_by_node.get(&2), Some(&want2));
+        assert_eq!(grid_by_node.get(&1), Some(&want3));
     }
 }
